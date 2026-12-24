@@ -1,0 +1,8 @@
+{
+  "name": "UniRate currency converter",
+  "description": "Convert prices in selected text layers to another currency with live exchange rates from UniRate API (unirateapi.com).",
+  "version": 2,
+  "code": "plugin.js",
+  "icon": "icon.png",
+  "permissions": ["content:write"]
+}

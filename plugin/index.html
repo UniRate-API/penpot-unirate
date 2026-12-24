@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UniRate currency converter</title>
+<style>
+  body { font: 13px/1.4 system-ui, sans-serif; margin: 12px; color: #e8eaee; background: #18181a; }
+  label { display: block; margin: 10px 0 4px; }
+  input { width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid #444; border-radius: 4px; background: #2e3434; color: inherit; }
+  button { margin-top: 12px; width: 100%; padding: 8px; border: 0; border-radius: 4px; background: #00d1b8; color: #000; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  #status { margin-top: 10px; min-height: 2.8em; }
+  .err { color: #ff7b7b; }
+  a { color: #00d1b8; }
+  small { color: #aaa; }
+</style>
+</head>
+<body>
+  <div id="sel">Select text layers that contain prices.</div>
+  <label for="key">UniRate API key</label>
+  <input id="key" type="password" autocomplete="off" placeholder="free key from unirateapi.com">
+  <label for="pair">Convert from → to</label>
+  <input id="pair" value="USD EUR">
+  <button id="go" disabled>Convert selected prices</button>
+  <div id="status"></div>
+  <small>Rates by <a href="https://unirateapi.com" target="_blank" rel="noopener">UniRate API</a>. Your key stays in this browser.</small>
+<script src="rates.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id) }
+  var store = { get: function (k) { try { return localStorage.getItem(k) } catch (e) { return null } },
+                set: function (k, v) { try { localStorage.setItem(k, v) } catch (e) {} } }
+  var texts = 0
+  $('key').value = store.get('unirate.apiKey') || ''
+  $('pair').value = store.get('unirate.lastPair') || 'USD EUR'
+  function status (msg, err) { $('status').textContent = msg; $('status').className = err ? 'err' : '' }
+  function refresh () { $('go').disabled = !texts }
+  window.addEventListener('message', function (event) {
+    if (event.source !== window.parent) return
+    var m = event.data
+    if (!m || typeof m !== 'object') return
+    if (m.type === 'selection') {
+      texts = m.texts | 0
+      $('sel').textContent = texts ? texts + ' text layer(s) selected.' : 'Select text layers that contain prices.'
+      refresh()
+    } else if (m.type === 'converted') {
+      if (m.error) status(m.error, true)
+      else status('Converted ' + m.amounts + ' amount(s) in ' + m.layers + ' layer(s).')
+    }
+  })
+  $('go').addEventListener('click', function () {
+    var key = $('key').value.trim()
+    var pair = UniRate.parsePair($('pair').value)
+    if (!key) return status('Add your free API key from unirateapi.com first.', true)
+    if (!pair) return status('Use two currency codes, e.g. USD EUR', true)
+    store.set('unirate.apiKey', key)
+    store.set('unirate.lastPair', pair.from + ' ' + pair.to)
+    status('Fetching ' + pair.from + '→' + pair.to + '…')
+    UniRate.fetchRate(window.fetch.bind(window), key, pair.from, pair.to).then(function (rate) {
+      status('Rate ' + rate.toFixed(4) + ', converting…')
+      parent.postMessage({ type: 'convert', from: pair.from, to: pair.to, rate: rate }, '*')
+    }).catch(function (e) { status(e.message, true) })
+  })
+  parent.postMessage({ type: 'ready' }, '*')
+})()
+</script>
+</body>
+</html>
